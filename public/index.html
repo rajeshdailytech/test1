@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>ArtsyBySam | Photography Gallery</title>
+
+    <meta name="description"
+          content="Explore beautiful photography collections at ArtsyBySam.">
+
+    <link rel="stylesheet" href="/style.css">
+
+</head>
+
+<body>
+
+<header class="header">
+
+    <div class="logo">
+        ArtsyBySam
+    </div>
+
+    <nav>
+        <a href="/">Home</a>
+        <a href="#gallery">Gallery</a>
+    </nav>
+
+</header>
+
+
+<section class="hero">
+
+    <div class="hero-content">
+
+        <p class="subtitle">WELCOME TO</p>
+
+        <h1>ArtsyBySam</h1>
+
+        <p>
+            Capturing beautiful moments,
+            memories and creativity.
+        </p>
+
+        <a href="#gallery" class="hero-button">
+            Explore Gallery
+        </a>
+
+    </div>
+
+</section>
+
+
+<main id="gallery">
+
+    <section class="gallery-section">
+
+        <div class="section-heading">
+
+            <p>MY COLLECTIONS</p>
+
+            <h2>Explore My Gallery</h2>
+
+        </div>
+
+
+        <div id="categories"
+             class="categories">
+
+            <!-- Categories loaded dynamically -->
+
+        </div>
+
+
+        <div id="gallery-status"
+             class="status">
+
+            Loading gallery...
+
+        </div>
+
+
+        <div id="gallery-grid"
+             class="gallery-grid">
+
+            <!-- Images loaded dynamically -->
+
+        </div>
+
+    </section>
+
+</main>
+
+
+<!-- Image Preview Modal -->
+
+<div id="image-modal"
+     class="modal">
+
+    <button id="close-modal"
+            class="close-button"
+            aria-label="Close image preview">
+
+        &times;
+
+    </button>
+
+    <button id="prev-image"
+            class="nav-button prev"
+            aria-label="Previous image">
+
+        &#10094;
+
+    </button>
+
+    <img id="modal-image"
+         src=""
+         alt="Gallery preview">
+
+    <button id="next-image"
+            class="nav-button next"
+            aria-label="Next image">
+
+        &#10095;
+
+    </button>
+
+    <p id="modal-caption"></p>
+
+</div>
+
+
+<footer>
+
+    <p>
+        © 2026 ArtsyBySam. All rights reserved.
+    </p>
+
+</footer>
+
+
+<script src="/script.js"></script>
+
+</body>
+
+</html>
