@@ -1,5 +1,6 @@
 const GOOGLE_SCRIPT_URL =
-  "https://script.google.com/macros/s/AKfycbxU6FreC0HxDBPWxSLw7XWH8hxK8pyAyMs1aj4yegzQTf7e_gw4yhrBjDPLiFYaWj8L/exec";
+//  "https://script.google.com/macros/s/AKfycbxU6FreC0HxDBPWxSLw7XWH8hxK8pyAyMs1aj4yegzQTf7e_gw4yhrBjDPLiFYaWj8L/exec";
+  "https://script.google.com/macros/s/AKfycbwSDau2iV3H6Mqdd2h5wzEvp-6s8yiMgpULILWjg1DBNkMzJXe98GzTdQNbIYx14Cwomg/exec";
 
 export default {
 
