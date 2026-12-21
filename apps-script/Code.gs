@@ -76,3 +76,6 @@ function listContacts(){
 }
 function testGalleryFolders(){console.log(JSON.stringify(getGalleryFolders(),null,2));}
 function testGalleryImages(){getGalleryFolders().forEach(f=>console.log(f.name+": "+getGalleryImages(f.id).length+" images"));}
+
+/** Run once from the Apps Script editor to authorize access and create the data spreadsheet. */
+function initializeWebsiteData(){const ss=getOrCreateSpreadsheet();Logger.log("Website data spreadsheet: "+ss.getUrl());}
