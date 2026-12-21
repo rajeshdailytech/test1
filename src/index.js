@@ -17,12 +17,10 @@ export default {
           if (url.pathname === "/api/admin/galleries" && request.method === "GET") return adminGalleries(env);
           if (url.pathname === "/api/admin/galleries" && request.method === "POST") return saveGallery(request, env);
           if (url.pathname.startsWith("/api/admin/galleries/") && request.method === "DELETE") return deleteGallery(url, env);
-          if (url.pathname === "/api/admin/test-connection" && request.method === "POST") return testConnection(request, env);
+          if (url.pathname === "/api/admin/test-connection" && request.method === "POST") return testConnection(request);
         }
         return json({ error: "Not found" }, 404);
-      } catch (error) {
-        return json({ error: error.message || "Unexpected server error" }, 500);
-      }
+      } catch (error) { return json({ error: error.message || "Unexpected server error" }, 500); }
     }
     if (url.pathname === "/admin") return Response.redirect(new URL("/admin/", url), 302);
     return env.ASSETS.fetch(request);
@@ -30,18 +28,20 @@ export default {
 };
 
 async function publicGalleries(env) {
-  const saved = await readConfig(env);
-  if (saved) return json(saved.filter(x => x.active).sort((a,b) => a.order - b.order));
-  const legacy = await fetchGoogleAPI("folders");
-  if (!legacy.ok) return legacy;
-  return legacy;
+  const result = await fetchGoogleAPI("adminGetGalleries", {}, env);
+  if (!result.ok) return result;
+  const galleries = await result.json();
+  if (!Array.isArray(galleries)) return json({ error: "Unexpected gallery configuration response." }, 502);
+  return json(galleries.filter(x => x.active).sort((a,b) => a.order - b.order));
 }
 async function publicImages(url, env) {
   const folderId = url.searchParams.get("folderId");
   if (!folderId) return json({ error: "Folder ID is required" }, 400);
-  const saved = await readConfig(env);
-  if (saved && !saved.some(x => x.id === folderId && x.active)) return json({ error: "Gallery not found" }, 404);
-  return fetchGoogleAPI("images", { folderId });
+  const configured = await fetchGoogleAPI("adminGetGalleries", {}, env);
+  if (!configured.ok) return configured;
+  const galleries = await configured.json();
+  if (!Array.isArray(galleries) || !galleries.some(x => x.id === folderId && x.active)) return json({ error: "Gallery not found" }, 404);
+  return fetchGoogleRead("images", { folderId });
 }
 async function login(request, env) {
   if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({ error: "Admin secrets are not configured. Set ADMIN_PASSWORD and SESSION_SECRET." }, 503);
@@ -50,10 +50,11 @@ async function login(request, env) {
   const expires = Math.floor(Date.now()/1000) + SESSION_TTL;
   const payload = btoa(JSON.stringify({ exp: expires, role: "admin" })).replace(/=/g,"");
   const signature = await sign(payload, env.SESSION_SECRET);
-  return json({ ok: true }, 200, { "Set-Cookie": `${SESSION_COOKIE}=${payload}.${signature}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL}` });
+  const cookie = SESSION_COOKIE + "=" + payload + "." + signature + "; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=" + SESSION_TTL;
+  return json({ ok: true }, 200, { "Set-Cookie": cookie });
 }
 async function logout() {
-  return json({ ok: true }, 200, { "Set-Cookie": `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0` });
+  return json({ ok: true }, 200, { "Set-Cookie": SESSION_COOKIE + "=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0" });
 }
 async function isAdmin(request, env) {
   if (!env.SESSION_SECRET) return false;
@@ -64,52 +65,49 @@ async function isAdmin(request, env) {
   if (!constantTimeEqual(await sign(payload, env.SESSION_SECRET), signature)) return false;
   try { const data = JSON.parse(atob(payload)); return data.role === "admin" && data.exp > Date.now()/1000; } catch { return false; }
 }
-async function adminGalleries(env) { return json((await readConfig(env)) || []); }
+async function adminGalleries(env) { return fetchGoogleAPI("adminGetGalleries", {}, env); }
 async function saveGallery(request, env) {
-  requireKV(env);
   const body = await request.json();
   const id = String(body.id || "").trim();
   const name = String(body.name || "").trim();
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(id)) return json({ error: "Enter a valid Google Drive folder ID." }, 400);
   if (!name || name.length > 80) return json({ error: "Gallery name is required (max 80 characters)." }, 400);
-  const galleries = (await readConfig(env)) || [];
-  const existing = galleries.find(x=>x.id===id);
-  const item = { id, name, description: String(body.description || "").slice(0,240), active: body.active !== false, order: Number.isFinite(Number(body.order)) ? Number(body.order) : galleries.length + 1 };
-  const next = existing ? galleries.map(x=>x.id===id?item:x) : [...galleries,item];
-  await env.GALLERY_CONFIG.put("galleries", JSON.stringify(next));
-  return json({ ok:true, galleries:next });
+  return fetchGoogleAPI("adminSaveGallery", { gallery: {
+    id, name, description: String(body.description || "").slice(0,240),
+    active: body.active !== false,
+    order: Number.isFinite(Number(body.order)) ? Number(body.order) : 1
+  }}, env);
 }
 async function deleteGallery(url, env) {
-  requireKV(env);
-  const id = decodeURIComponent(url.pathname.split("/").pop());
-  const next = ((await readConfig(env)) || []).filter(x=>x.id!==id);
-  await env.GALLERY_CONFIG.put("galleries", JSON.stringify(next));
-  return json({ ok:true, galleries:next });
+  return fetchGoogleAPI("adminDeleteGallery", { id: decodeURIComponent(url.pathname.split("/").pop()) }, env);
 }
-async function testConnection(request, env) {
+async function testConnection(request) {
   const { id } = await request.json();
   if (!/^[a-zA-Z0-9_-]{10,}$/.test(String(id || ""))) return json({ error: "Invalid folder ID." }, 400);
-  const result = await fetchGoogleAPI("images", { folderId:id });
+  const result = await fetchGoogleRead("images", { folderId:id });
   if (!result.ok) return result;
   const images = await result.json();
   if (!Array.isArray(images)) return json({ error: images.error || "The Drive API returned an unexpected response." }, 502);
   return json({ ok:true, imageCount:images.length });
 }
-async function readConfig(env) {
-  if (!env.GALLERY_CONFIG) return null;
-  const raw = await env.GALLERY_CONFIG.get("galleries");
-  if (!raw) return null;
-  const parsed = JSON.parse(raw);
-  return Array.isArray(parsed) ? parsed : [];
+async function fetchGoogleAPI(action, params, env) {
+  if (!env.APPS_SCRIPT_SHARED_SECRET) return json({ error: "Set the APPS_SCRIPT_SHARED_SECRET Worker secret." }, 503);
+  const response = await fetch(GOOGLE_SCRIPT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8", Accept:"application/json" },
+    body: JSON.stringify({ action, ...params, secret: env.APPS_SCRIPT_SHARED_SECRET })
+  });
+  return responseJSON(response, "no-store");
 }
-function requireKV(env) { if (!env.GALLERY_CONFIG) throw new Error("Bind a Cloudflare KV namespace as GALLERY_CONFIG."); }
-async function fetchGoogleAPI(action, params={}) {
+async function fetchGoogleRead(action, params={}) {
   const apiURL = new URL(GOOGLE_SCRIPT_URL);
   apiURL.searchParams.set("action",action);
   Object.entries(params).forEach(([k,v])=>apiURL.searchParams.set(k,v));
-  const response = await fetch(apiURL, { headers: { Accept:"application/json" } });
+  return responseJSON(await fetch(apiURL, { headers:{ Accept:"application/json" } }), "public, max-age=60");
+}
+async function responseJSON(response, cache) {
   const text = await response.text();
-  return new Response(text, { status:response.status, headers:{ "Content-Type":"application/json; charset=utf-8", "Cache-Control":"public, max-age=60" } });
+  return new Response(text, { status:response.status, headers:{ "Content-Type":"application/json; charset=utf-8", "Cache-Control":cache } });
 }
 function json(data,status=200,extra={}) { return new Response(JSON.stringify(data), { status, headers:{ "Content-Type":"application/json; charset=utf-8", "Cache-Control":"no-store", ...corsHeaders(), ...extra } }); }
 function corsHeaders() { return { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Methods":"GET,POST,DELETE,OPTIONS", "Access-Control-Allow-Headers":"Content-Type" }; }
