@@ -1,24 +1,29 @@
 const API={folders:"/api/folders",images:"/api/images"};
-let currentImages=[],currentIndex=0,folderCache=new Map();
+let currentImages=[],currentIndex=0,folderCache=new Map(),homePhotos=[],homePhotoIndex=0,homeCarouselTimer=null;
 document.addEventListener("DOMContentLoaded",()=>{
  document.getElementById("year").textContent=new Date().getFullYear();
  initImageNameToggle();initNavigation();loadFolders();
  document.getElementById("close-modal").addEventListener("click",closeModal);
  document.getElementById("prev-image").addEventListener("click",showPrevious);
  document.getElementById("next-image").addEventListener("click",showNext);
+ document.getElementById("hero-prev").addEventListener("click",()=>showHomePhoto(-1));
+ document.getElementById("hero-next").addEventListener("click",()=>showHomePhoto(1));
  document.getElementById("image-modal").addEventListener("click",e=>{if(e.target.id==="image-modal")closeModal()});
 });
 function initNavigation(){const button=document.getElementById("menu-toggle"),nav=document.getElementById("site-nav");button.addEventListener("click",()=>{const open=nav.classList.toggle("open");button.setAttribute("aria-expanded",String(open));button.textContent=open?"×":"☰"});nav.querySelectorAll("a").forEach(a=>a.addEventListener("click",()=>{nav.classList.remove("open");button.setAttribute("aria-expanded","false");button.textContent="☰"}))}
 async function fetchImages(folderId){if(folderCache.has(folderId))return folderCache.get(folderId);const response=await fetch(API.images+"?folderId="+encodeURIComponent(folderId));if(!response.ok)throw new Error("Unable to retrieve photographs");const images=await response.json();if(!Array.isArray(images))throw new Error(images.error||"Invalid photo response");folderCache.set(folderId,images);return images}
 async function loadFolders(){const cards=document.getElementById("collection-cards"),filters=document.getElementById("categories");try{const response=await fetch(API.folders);if(!response.ok)throw new Error("Unable to retrieve collections");const folders=await response.json();if(!Array.isArray(folders))throw new Error(folders.error||"Invalid collection response");cards.replaceChildren();filters.replaceChildren();if(!folders.length){cards.textContent="No collections yet. Please check back soon.";showStatus("No photographs to display.");return}
  const results=await Promise.all(folders.map(async folder=>({folder,images:await fetchImages(folder.id).catch(()=>[])})));
+ const homeCollection=results.find(({folder})=>folder.name.trim().toLowerCase()==="home");
+ if(homeCollection?.images.length){homePhotos=homeCollection.images;showHomePhoto(0);if(homePhotos.length>1)homeCarouselTimer=setInterval(()=>showHomePhoto(1),5000)}
  results.forEach(({folder,images},index)=>{const card=document.createElement("button");card.className="collection-card";card.type="button";const image=document.createElement("img");image.src=images[0]?.imageUrl||"";image.alt=folder.name+" collection";image.loading="lazy";const overlay=document.createElement("span");overlay.className="collection-overlay";const title=document.createElement("strong");title.textContent=folder.name;const count=document.createElement("small");count.textContent=images.length+" "+(images.length===1?"photograph":"photographs");overlay.append(title,count);card.append(image,overlay);card.addEventListener("click",()=>selectFolder(folder,folders));cards.append(card);
  const filter=document.createElement("button");filter.className="category-button";filter.type="button";filter.textContent=folder.name;filter.addEventListener("click",()=>selectFolder(folder,folders));filters.append(filter);
- if(index===0){document.getElementById("hero-photo").src=images[0]?.imageUrl||"";selectFolder(folder,folders)}
+ if(index===0)selectFolder(folder,folders)
  });
  }catch(error){cards.textContent="Unable to load collections: "+error.message;showStatus("Please try again later.")}}
 async function selectFolder(folder,folders){document.querySelectorAll(".category-button").forEach(button=>button.classList.toggle("active",button.textContent===folder.name));document.querySelectorAll(".collection-card").forEach(card=>card.classList.toggle("active",card.querySelector("strong")?.textContent===folder.name));document.getElementById("active-gallery-title").textContent=folder.name;try{const images=await fetchImages(folder.id);renderImages(images)}catch(error){showStatus("Unable to load photographs: "+error.message)}}
 function renderImages(images){const grid=document.getElementById("gallery-grid");grid.replaceChildren();currentImages=images;if(!images.length){showStatus("No photographs in this collection yet.");return}showStatus("");images.forEach((item,index)=>{const card=document.createElement("figure");card.className="gallery-card";const img=document.createElement("img");img.src=item.imageUrl;img.alt=item.name||"ArtsyBySam photograph";img.loading="lazy";const caption=document.createElement("figcaption");caption.className="image-name";caption.textContent=item.name||"Untitled";caption.hidden=!areImageNamesVisible();card.append(img,caption);card.addEventListener("click",()=>openModal(index));grid.append(card)})}
+function showHomePhoto(direction){if(!homePhotos.length)return;homePhotoIndex=(homePhotoIndex+direction+homePhotos.length)%homePhotos.length;const photo=homePhotos[homePhotoIndex];const hero=document.getElementById("hero-photo");hero.style.opacity="0";window.setTimeout(()=>{hero.src=photo.imageUrl;hero.alt=photo.name||"ArtsyBySam home photograph";hero.style.opacity=".72"},180);document.getElementById("hero-slide-count").textContent=String(homePhotoIndex+1).padStart(2,"0")+" / "+String(homePhotos.length).padStart(2,"0")}
 function areImageNamesVisible(){return localStorage.getItem("showImageNames")!=="false"}
 function initImageNameToggle(){const toggle=document.getElementById("show-image-names");toggle.checked=areImageNamesVisible();toggle.addEventListener("change",()=>{localStorage.setItem("showImageNames",String(toggle.checked));document.querySelectorAll(".image-name").forEach(c=>c.hidden=!toggle.checked);document.getElementById("modal-caption").hidden=!toggle.checked})}
 function openModal(index){currentIndex=index;updateModal();document.getElementById("image-modal").classList.add("show")}
