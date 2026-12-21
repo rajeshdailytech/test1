@@ -1,46 +1,56 @@
-# ArtsyBySam — Photography Portfolio & Google Drive Gallery CMS
+# ArtsyBySam — Photography Portfolio
 
-Cloudflare Workers serves the website. Google Apps Script reads photos from Google Drive and stores gallery display settings in Script Properties. This version does not require Cloudflare KV.
+A public photography portfolio that loads gallery folders and photos directly from Google Drive through Google Apps Script. Cloudflare Workers serves the website and forwards the public gallery API requests.
+
+## Current scope
+
+The priority is a working public website with the existing portfolio UI and Google Drive images. Admin login, gallery editing, secrets, Cloudflare KV, and other configuration features are intentionally deferred.
 
 ## Google Apps Script setup
 
-The complete script is in apps-script/Code.gs.
+The read-only API source is in `apps-script/Code.gs`.
 
-1. Open your existing Apps Script project and replace its source with apps-script/Code.gs.
-2. Confirm CONFIG.GALLERY_FOLDER_ID matches your existing MyGallery folder ID.
-3. In Project Settings → Script Properties, add WORKER_SHARED_SECRET with a long random value. Generate one with: openssl rand -hex 32
-4. Deploy a new web-app version. Keep the deployed URL configured in src/index.js.
-5. The Apps Script account must have access to every gallery folder.
+1. Open the existing Google Apps Script project.
+2. Replace its code with `apps-script/Code.gs`.
+3. Confirm `CONFIG.GALLERY_FOLDER_ID` is the ID of the parent `MyGallery` folder containing `Events` and `Home`.
+4. Deploy the script as a Web app. Set **Execute as** to the account that can access the Drive folders. Set **Who has access** to **Anyone** so the public website can read the API.
+5. Copy the deployed Web app URL into `GOOGLE_SCRIPT_URL` in `src/index.js` if it differs from the existing deployment URL.
 
-The first authenticated admin read initializes settings from the folders currently inside MyGallery, preserving folders such as Events and Home. Removing a gallery from the admin page does not delete its Drive folder or photos.
+The Apps Script account must have access to the parent folder and its gallery folders.
 
-## Cloudflare secrets
+## Google Drive image access
 
-Set the same shared secret in Cloudflare and Apps Script. Also configure the existing admin credentials:
-
-- npx wrangler secret put APPS_SCRIPT_SHARED_SECRET
-- npx wrangler secret put ADMIN_PASSWORD
-- npx wrangler secret put SESSION_SECRET
-
-There is no KV namespace binding in wrangler.toml. Do not create a KV namespace or add a KV ID.
+The Apps Script returns Google Drive thumbnail URLs for image files. For visitors to see the photos, the image files (or the containing folders, with permission inherited) must be shared as **Anyone with the link — Viewer**. Do not publish private photos.
 
 ## Run and deploy
 
-Run npm install, then npm run dev. Open / for the public site and /admin/ for the admin dashboard. For production, run npx wrangler login, npx wrangler whoami and npm run deploy after setting the Worker secrets.
+```bash
+npm install
+npm run dev
+```
 
-## Apps Script API
+Open the local URL shown by Wrangler. For production:
 
-Public GET actions remain compatible: action=folders and action=images&folderId=FOLDER_ID. Authenticated POST actions used by the Worker are adminGetGalleries, adminSaveGallery and adminDeleteGallery. The Worker sends the shared secret in the POST JSON body; Apps Script validates it against Script Properties before accessing or changing gallery configuration.
+```bash
+npx wrangler login
+npm run deploy
+```
 
-Only direct child folders of MyGallery can be configured. The dashboard supports adding, editing, hiding, ordering and removing gallery entries. Photo files remain in Google Drive.
+No Cloudflare KV namespace or Worker secrets are required for this public read-only version.
 
-## Troubleshooting and security
+## Public API
 
-- Unauthorized from Apps Script: verify WORKER_SHARED_SECRET matches exactly in Script Properties and Cloudflare.
-- Missing Worker secrets: configure APPS_SCRIPT_SHARED_SECRET, ADMIN_PASSWORD and SESSION_SECRET.
-- Empty gallery list: check the Apps Script deployment, folder ID and Drive permissions.
-- After editing Apps Script, deploy a new version.
-- Keep secrets out of Git. Consider Cloudflare rate limiting on admin login before broad public launch.
+- `GET /api/folders` — lists direct child folders under `MyGallery`.
+- `GET /api/images?folderId=FOLDER_ID` — lists image files in the selected gallery.
+
+After changing Apps Script code, deploy a new Web app version. The existing deployment URL can be retained by updating that deployment.
+
+## Troubleshooting
+
+- If categories do not appear, open the Apps Script Web app URL with `?action=folders` and confirm it returns JSON containing `Events` and `Home`.
+- If categories appear but photos do not, open the Web app URL with `?action=images&folderId=YOUR_FOLDER_ID` and confirm it returns image records.
+- If image records are returned but thumbnails are blank, check the Drive sharing permissions for those image files.
+- Confirm the Apps Script deployment is accessible to anyone and executes as the Drive-owning account.
 
 ## Technology
 
