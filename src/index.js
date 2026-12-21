@@ -107,7 +107,12 @@ async function fetchGoogleRead(action, params={}) {
 }
 async function responseJSON(response, cache) {
   const text = await response.text();
-  return new Response(text, { status:response.status, headers:{ "Content-Type":"application/json; charset=utf-8", "Cache-Control":cache } });
+  let data;
+  try { data = JSON.parse(text); } catch { return json({ error: "Google Apps Script returned an invalid JSON response." }, 502); }
+  if (data && !Array.isArray(data) && typeof data === "object" && data.error) {
+    return json({ error: String(data.error) }, 502);
+  }
+  return json(data, response.status, { "Cache-Control":cache });
 }
 function json(data,status=200,extra={}) { return new Response(JSON.stringify(data), { status, headers:{ "Content-Type":"application/json; charset=utf-8", "Cache-Control":"no-store", ...corsHeaders(), ...extra } }); }
 function corsHeaders() { return { "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Methods":"GET,POST,DELETE,OPTIONS", "Access-Control-Allow-Headers":"Content-Type" }; }
